@@ -3,6 +3,11 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and attach to its release
+        required: true
 
 permissions:
   contents: write
@@ -10,8 +15,12 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 9.0.x
@@ -22,8 +31,13 @@ jobs:
           dotnet publish src -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none
-          -p:Version=$("${{ github.ref_name }}".TrimStart("v")) -o publish
+          -p:Version=$($env:TAG.TrimStart("v")) -o publish
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" publish/SystemCleanup.exe --title "System Cleanup ${{ github.ref_name }}" --notes-file .github/release-notes.md
+        run: |
+          gh release view $env:TAG
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --title "System Cleanup $env:TAG" --notes-file .github/release-notes.md
+          }
+          gh release upload $env:TAG publish/SystemCleanup.exe --clobber
