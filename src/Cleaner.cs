@@ -7,7 +7,9 @@ public enum Mode
 {
     /// <summary>Every file inside the folder is deleted separately, the folders themselves stay.</summary>
     Files,
-    /// <summary>A top-level folder is deleted as a whole or not touched at all.</summary>
+    /// <summary>
+    /// A top-level folder is deleted as a whole. It is left alone if anything inside is recent or open.
+    /// </summary>
     Entries,
     /// <summary>Top-level files are moved to the Recycle Bin.</summary>
     ToRecycleBin,
@@ -96,6 +98,8 @@ public static class Cleaner
         if (category.Mode == Mode.RecycleBin)
         {
             if (scan.Size == 0) return CleanResult.Empty;
+            // Windows empties the whole bin, so anything added since the user agreed must stop it.
+            if (Shell.RecycleBinSize(category.Roots[0]) != scan.Size) return CleanResult.Empty with { Skipped = 1 };
             return Shell.EmptyRecycleBin(category.Roots[0])
                 ? CleanResult.Empty with { Freed = scan.Size }
                 : CleanResult.Empty with { Skipped = 1 };
@@ -116,8 +120,13 @@ public static class Cleaner
                     continue;
                 }
 
-                if (item.IsDirectory) DeleteDirectory(item.Path);
-                else DeleteFile(item.Path);
+                if (!item.IsDirectory) DeleteFile(item.Path);
+                else if (DeleteDirectory(item.Path) is { } left)
+                {
+                    freed += item.Size - left;
+                    skipped++;
+                    continue;
+                }
                 freed += item.Size;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -264,28 +273,41 @@ public static class Cleaner
         File.Delete(path);
     }
 
-    private static void DeleteDirectory(string path)
+    /// <summary>Returns null, or the size of what is left if something inside could not be deleted.</summary>
+    private static long? DeleteDirectory(string path)
     {
         // Windows refuses to rename a folder while any file inside it is open.
         // This keeps the folder of a running program whole instead of half deleted.
-        var doomed = path + ".cleanup";
+        var doomed = path + "." + Path.GetRandomFileName();
         Directory.Move(path, doomed);
 
-        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(doomed)]);
-        while (pending.TryPop(out var directory))
+        try
         {
-            foreach (var entry in directory.GetFileSystemInfos("*", Strict))
+            var pending = new Stack<DirectoryInfo>([new DirectoryInfo(doomed)]);
+            while (pending.TryPop(out var directory))
             {
-                if (IsLink(entry))
+                foreach (var entry in directory.GetFileSystemInfos("*", Strict))
                 {
-                    entry.Delete(); // removes the link itself, its target stays
-                    continue;
+                    if (IsLink(entry))
+                    {
+                        entry.Delete(); // removes the link itself, its target stays
+                        continue;
+                    }
+                    if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+                        entry.Attributes &= ~FileAttributes.ReadOnly;
+                    if (entry is DirectoryInfo child) pending.Push(child);
                 }
-                if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
-                    entry.Attributes &= ~FileAttributes.ReadOnly;
-                if (entry is DirectoryInfo child) pending.Push(child);
             }
+            Directory.Delete(doomed, recursive: true);
+            return null;
         }
-        Directory.Delete(doomed, recursive: true);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new DirectoryInfo(doomed).EnumerateFiles("*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            }).Sum(f => f.Length);
+        }
     }
 }

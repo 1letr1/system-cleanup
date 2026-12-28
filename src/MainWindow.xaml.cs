@@ -15,10 +15,14 @@ public partial class MainWindow : Window
     private CleanResult? _cleaned;
     private string? _drive; // null: all drives
 
-    public MainWindow()
+    private readonly bool _otherUser;
+
+    public MainWindow(bool otherUser)
     {
+        _otherUser = otherUser;
         InitializeComponent();
         BuildDriveFilter();
+        AutostartBox.Visibility = AutoCleanBox.Visibility = otherUser ? Visibility.Collapsed : Visibility.Visible;
         AutostartBox.IsChecked = Autostart.Enabled;
         AutoCleanBox.IsChecked = Settings.AutoClean;
         AutoCleanBox.IsEnabled = Autostart.Enabled;
@@ -37,7 +41,7 @@ public partial class MainWindow : Window
         SetBusy(Text.Get(cleaned is null ? "scanning" : "rechecking"), Text.Get("scanning.note"));
         var admin = Environment.IsPrivilegedProcess;
         var found = await Task.Run(() => Catalog.Build()
-            .Where(c => admin || !c.NeedsAdmin)
+            .Where(c => Catalog.IsShown(c, admin, _otherUser))
             .AsParallel()
             .SelectMany(c =>
             {
@@ -93,10 +97,19 @@ public partial class MainWindow : Window
 
     private static DriveView ViewOf(IGrouping<string, Row> rows)
     {
-        var drive = new DriveInfo(rows.Key);
-        return new(rows.Key, Format.Size(rows.Sum(r => r.Scan.Size)),
-            Text.Get("drive.free", Format.Size(drive.AvailableFreeSpace), Format.Size(drive.TotalSize)),
+        return new(rows.Key, Format.Size(rows.Sum(r => r.Scan.Size)), FreeSpace(rows.Key),
             rows.OrderBy(r => r.ColorOrder).ToList());
+    }
+
+    /// <summary>Empty if the drive was unplugged after the scan or is not a drive letter.</summary>
+    public static string FreeSpace(string name)
+    {
+        try
+        {
+            var drive = new DriveInfo(name);
+            return Text.Get("drive.free", Format.Size(drive.AvailableFreeSpace), Format.Size(drive.TotalSize));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return ""; }
     }
 
     private static string Describe(CleanResult result)
@@ -124,15 +137,19 @@ public partial class MainWindow : Window
     private async void Clean(object sender, RoutedEventArgs e)
     {
         // Bins go first, otherwise installers moved there would be erased in the same run.
-        var chosen = Visible().Where(r => r.Selected).OrderBy(r => r.Category.Mode != Mode.RecycleBin).ToList();
-        var binSize = chosen.Where(r => r.Category.Mode == Mode.RecycleBin).Sum(r => r.Scan.Size);
+        // Their size is read again: files may have been deleted since the scan.
+        var chosen = Visible().Where(r => r.Selected).OrderBy(r => r.Category.Mode != Mode.RecycleBin)
+            .Select(r => (r.Category, Scan: r.Category.Mode == Mode.RecycleBin
+                ? r.Scan with { Size = Shell.RecycleBinSize(r.Category.Roots[0]) }
+                : r.Scan)).ToList();
+        var binSize = chosen.Where(c => c.Category.Mode == Mode.RecycleBin).Sum(c => c.Scan.Size);
         if (binSize > 0 && MessageBox.Show(this,
                 Text.Get("confirm.text", Format.Size(binSize)), Text.Get("confirm.title"),
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
 
         SetBusy(Text.Get("cleaning"), Text.Get("cleaning.note"));
         var result = await Task.Run(() => chosen.Aggregate(
-            CleanResult.Empty, (sum, row) => sum.Add(Cleaner.Clean(row.Category, row.Scan))));
+            CleanResult.Empty, (sum, c) => sum.Add(Cleaner.Clean(c.Category, c.Scan))));
         await ScanAll(result);
     }
 
@@ -158,7 +175,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--restart --lang={Text.Language}") { UseShellExecute = true, Verb = "runas" });
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--restart --lang={Text.Language} --user={App.UserId}") { UseShellExecute = true, Verb = "runas" });
             Application.Current.Shutdown();
         }
         catch (Win32Exception) { } // the user declined the UAC prompt

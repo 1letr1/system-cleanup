@@ -43,7 +43,8 @@ public static class Catalog
                 Path.Combine(local, @"npm-cache\_cacache"),
                 Path.Combine(local, @"NuGet\v3-cache"),
             ]) with { MinAge = TimeSpan.FromDays(1) });
-        if (downloads is not null)
+        // Network folders have no Recycle Bin, so installers there would be erased for good.
+        if (downloads is not null && drives.Any(d => downloads.StartsWith(d, StringComparison.OrdinalIgnoreCase)))
         {
             categories.Add(Make("installers", Mode.ToRecycleBin, [downloads])
                 with { MinAge = TimeSpan.FromDays(90), Extensions = [".exe", ".msi"] });
@@ -53,6 +54,13 @@ public static class Catalog
             with { NeedsAdmin = true, MinAge = TimeSpan.FromDays(30) });
         return categories;
     }
+
+    /// <summary>
+    /// With someone else's administrator password the program runs as that person,
+    /// so only system folders are shown, never their personal files.
+    /// </summary>
+    public static bool IsShown(Category category, bool elevated, bool otherUser) =>
+        category.NeedsAdmin ? elevated : !otherUser;
 
     public static IEnumerable<DriveInfo> Drives() =>
         DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady);

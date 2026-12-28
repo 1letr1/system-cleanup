@@ -50,5 +50,6 @@
   "drives.all": "All drives",
   "drive": "Drive {0}",
   "drive.free": "{0} free of {1}",
-  "more": "and {0} more"
+  "more": "and {0} more",
+  "already.open": "The program is already open with administrator rights"
 }

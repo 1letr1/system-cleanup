@@ -1,3 +1,4 @@
+using System.Security.Principal;
 using System.Windows;
 using Forms = System.Windows.Forms;
 
@@ -10,19 +11,31 @@ public partial class App : Application
     private EventWaitHandle? _showSignal;
     private Forms.NotifyIcon? _tray;
     private MainWindow? _window;
+    private bool _otherUser;
+
+    public static string UserId
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return identity.User!.Value;
+        }
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (e.Args.FirstOrDefault(a => a.StartsWith("--lang=")) is { } language) Text.Use(language["--lang=".Length..]);
-        if (!BecomeOnlyInstance(isRestart: e.Args.Contains("--restart")))
+        _otherUser = e.Args.FirstOrDefault(a => a.StartsWith("--user=")) is { } user && user["--user=".Length..] != UserId;
+        var background = e.Args.Contains("--background");
+        if (!BecomeOnlyInstance(isRestart: e.Args.Contains("--restart"), quiet: background))
         {
             Shutdown();
             return;
         }
 
         Autostart.RefreshPath();
-        if (!e.Args.Contains("--background"))
+        if (!background)
         {
             ShowWindow();
             return;
@@ -39,7 +52,7 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    private bool BecomeOnlyInstance(bool isRestart)
+    private bool BecomeOnlyInstance(bool isRestart, bool quiet)
     {
         try
         {
@@ -59,7 +72,9 @@ public partial class App : Application
         }
         catch (UnauthorizedAccessException)
         {
-            return false; // a copy with administrator rights is already running
+            // A copy with administrator rights is running and cannot be asked to show its window.
+            if (!quiet) MessageBox.Show(Text.Get("already.open"), Text.Get("app"));
+            return false;
         }
 
         ThreadPool.RegisterWaitForSingleObject(
@@ -107,7 +122,7 @@ public partial class App : Application
     {
         if (_window is null)
         {
-            _window = new MainWindow();
+            _window = new MainWindow(_otherUser);
             _window.Closed += (_, _) => Shutdown();
             _window.Show();
         }

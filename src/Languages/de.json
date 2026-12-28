@@ -50,5 +50,6 @@
   "drives.all": "Alle Laufwerke",
   "drive": "Laufwerk {0}",
   "drive.free": "{0} von {1} frei",
-  "more": "und {0} weitere"
+  "more": "und {0} weitere",
+  "already.open": "Das Programm ist bereits mit Administratorrechten geöffnet"
 }

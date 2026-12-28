@@ -47,10 +47,13 @@ public sealed class CleanerTests : IDisposable
         return path;
     }
 
-    private static void Junction(string link, string target)
+    private static void Junction(string link, string target) => Run("cmd", $"/c mklink /J \"{link}\" \"{target}\"");
+
+    private static void Run(string program, string arguments)
     {
-        using var process = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{target}\"")
+        using var process = Process.Start(new ProcessStartInfo(program, arguments)
         { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         Assert.Equal(0, process.ExitCode);
     }
@@ -128,6 +131,24 @@ public sealed class CleanerTests : IDisposable
     }
 
     [Fact]
+    public void Counts_what_was_really_freed_when_a_folder_is_only_partly_deleted()
+    {
+        Add(@"app\free.dat", 10);
+        var locked = Add(@"app\sub\locked.dat", 10);
+        var sub = Path.GetDirectoryName(locked)!;
+        Age(new DirectoryInfo(sub), 10);
+        Folder("app", 10);
+        Run("icacls", $"\"{locked}\" /deny *S-1-1-0:(D)");
+        Run("icacls", $"\"{sub}\" /deny *S-1-1-0:(DC)");
+        try
+        {
+            var category = Make(Mode.Entries);
+            Assert.Equal(new CleanResult(100, 0, 1), Cleaner.Clean(category, Cleaner.Scan(category)));
+        }
+        finally { Run("icacls", $"\"{_root}\" /reset /T"); }
+    }
+
+    [Fact]
     public void Skips_an_item_that_changed_after_the_scan()
     {
         var file = Add("file.tmp", 10);
@@ -190,6 +211,35 @@ public sealed class CleanerTests : IDisposable
 
         Assert.True(Cleaner.IsSafeRoot(_root));
         Assert.All(Catalog.Build().Where(c => c.Mode != Mode.RecycleBin).SelectMany(c => c.Roots), r => Assert.True(Cleaner.IsSafeRoot(r), r));
+    }
+
+    [Fact]
+    public void Automatic_cleaning_is_limited_to_temporary_files_reports_and_browser_cache()
+    {
+        var safe = Catalog.Build().Where(c => c.Safe).ToList();
+        Assert.Equal(["dumps", "temp"], safe.Where(c => c.Process is null).Select(c => c.Id).Order());
+        Assert.All(safe, c => Assert.True(c.Mode is Mode.Files or Mode.Entries && !c.NeedsAdmin, c.Id));
+    }
+
+    [Fact]
+    public void Another_persons_administrator_account_shows_only_system_folders()
+    {
+        var personal = Make(Mode.Files);
+        var system = personal with { NeedsAdmin = true };
+        Assert.True(Catalog.IsShown(personal, elevated: false, otherUser: false));
+        Assert.False(Catalog.IsShown(system, elevated: false, otherUser: false));
+        Assert.True(Catalog.IsShown(personal, elevated: true, otherUser: false));
+        Assert.True(Catalog.IsShown(system, elevated: true, otherUser: true));
+        Assert.False(Catalog.IsShown(personal, elevated: true, otherUser: true));
+    }
+
+    [Fact]
+    public void Free_space_of_a_missing_drive_is_empty()
+    {
+        var used = DriveInfo.GetDrives().Select(d => d.Name[0]);
+        var unplugged = "ZYXWVUTSRQPONMLKJIHGFED".First(letter => !used.Contains(letter)) + ":";
+        Assert.Equal("", MainWindow.FreeSpace(unplugged));
+        Assert.Equal("", MainWindow.FreeSpace(@"\\SERVER\SHARE"));
     }
 
     [Fact]

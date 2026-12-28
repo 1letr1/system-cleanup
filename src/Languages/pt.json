@@ -50,5 +50,6 @@
   "drives.all": "Todas as unidades",
   "drive": "Unidade {0}",
   "drive.free": "{0} livres de {1}",
-  "more": "e mais {0}"
+  "more": "e mais {0}",
+  "already.open": "O programa já está aberto com direitos de administrador"
 }

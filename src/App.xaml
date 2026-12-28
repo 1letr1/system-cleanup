@@ -5,7 +5,6 @@
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
     <SolidColorBrush x:Key="Page" Color="#141415" />
-    <SolidColorBrush x:Key="Card" Color="#19191B" />
     <SolidColorBrush x:Key="Raised" Color="#232325" />
     <SolidColorBrush x:Key="RaisedHover" Color="#2B2B2E" />
     <SolidColorBrush x:Key="Hairline" Color="#14EDEDED" />

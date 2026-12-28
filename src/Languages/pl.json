@@ -50,5 +50,6 @@
   "drives.all": "Wszystkie dyski",
   "drive": "Dysk {0}",
   "drive.free": "Wolne {0} z {1}",
-  "more": "i jeszcze {0}"
+  "more": "i jeszcze {0}",
+  "already.open": "Program jest już otwarty z uprawnieniami administratora"
 }

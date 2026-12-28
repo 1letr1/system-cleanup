@@ -50,5 +50,6 @@
   "drives.all": "Tüm sürücüler",
   "drive": "Sürücü {0}",
   "drive.free": "{1} alanın {0} kadarı boş",
-  "more": "ve {0} tane daha"
+  "more": "ve {0} tane daha",
+  "already.open": "Program zaten yönetici izniyle açık"
 }

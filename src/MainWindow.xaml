@@ -98,23 +98,21 @@
       </StackPanel>
     </ScrollViewer>
 
-    <StackPanel Grid.Row="3">
-      <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <StackPanel>
-            <CheckBox x:Name="AutostartBox" Height="32" HorizontalAlignment="Left"
-                      Content="{v:Text autostart}" />
-            <CheckBox x:Name="AutoCleanBox" Height="32" HorizontalAlignment="Left"
-                      Content="{v:Text autoclean}" />
-          </StackPanel>
-          <Button x:Name="AdminButton" Grid.Column="1" VerticalAlignment="Top" Content="{v:Text admin}"
-                  ToolTip="{v:Text admin.tip}" Click="RestartAsAdmin" />
-        </Grid>
-      </Border>
-    </StackPanel>
+    <Border Grid.Row="3" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <CheckBox x:Name="AutostartBox" Height="32" HorizontalAlignment="Left"
+                    Content="{v:Text autostart}" />
+          <CheckBox x:Name="AutoCleanBox" Height="32" HorizontalAlignment="Left"
+                    Content="{v:Text autoclean}" />
+        </StackPanel>
+        <Button x:Name="AdminButton" Grid.Column="1" VerticalAlignment="Top" Content="{v:Text admin}"
+                ToolTip="{v:Text admin.tip}" Click="RestartAsAdmin" />
+      </Grid>
+    </Border>
   </Grid>
 </Window>
