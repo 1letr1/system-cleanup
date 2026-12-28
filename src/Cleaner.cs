@@ -1,0 +1,291 @@
+using System.Diagnostics;
+using System.IO;
+
+namespace SystemCleanup;
+
+public enum Mode
+{
+    /// <summary>Каждый файл внутри папки удаляется отдельно, сами папки остаются.</summary>
+    Files,
+    /// <summary>Папка верхнего уровня удаляется целиком или не трогается вовсе.</summary>
+    Entries,
+    /// <summary>Файлы верхнего уровня уходят в корзину.</summary>
+    ToRecycleBin,
+    RecycleBin,
+}
+
+public sealed record Category(string Id, string Name, string Description, Mode Mode, string[] Roots)
+{
+    /// <summary>Отмечена по умолчанию и доступна автоматической уборке.</summary>
+    public bool Safe { get; init; }
+    public bool NeedsAdmin { get; init; }
+    /// <summary>Пока этот процесс запущен, категорию не трогаем.</summary>
+    public string? Process { get; init; }
+    public TimeSpan MinAge { get; init; }
+    public string[]? Extensions { get; init; }
+}
+
+public sealed record JunkItem(string Path, long Size, bool IsDirectory);
+
+public sealed record ScanResult(IReadOnlyList<JunkItem> Items, long Size);
+
+public sealed record CleanResult(long Freed, long Recycled, int Skipped)
+{
+    public static readonly CleanResult Empty = new(0, 0, 0);
+    public CleanResult Add(CleanResult other) =>
+        new(Freed + other.Freed, Recycled + other.Recycled, Skipped + other.Skipped);
+}
+
+public static class Cleaner
+{
+    // Ссылки и точки соединения не обходим: за ними могут лежать чужие файлы.
+    private static readonly EnumerationOptions Shallow = new()
+    {
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+    };
+
+    private static readonly EnumerationOptions Strict = new()
+    {
+        IgnoreInaccessible = false,
+        AttributesToSkip = 0,
+    };
+
+    public static bool IsBlocked(Category category)
+    {
+        if (category.Process is null) return false;
+        var processes = Process.GetProcessesByName(category.Process);
+        foreach (var process in processes) process.Dispose();
+        return processes.Length > 0;
+    }
+
+    public static ScanResult Scan(Category category)
+    {
+        if (category.Mode == Mode.RecycleBin) 
+            return new(RecycleBin.List(category.Roots[0]), Shell.RecycleBinSize(category.Roots[0]));
+
+        var cutoff = DateTime.UtcNow - category.MinAge;
+        var items = new List<JunkItem>();
+        foreach (var root in category.Roots.Where(IsSafeRoot))
+        {
+            var directory = new DirectoryInfo(root);
+            if (!directory.Exists || IsLink(directory)) continue;
+
+            if (category.Mode == Mode.Files)
+                ScanFiles(directory, category, cutoff, items);
+            else
+                ScanTopLevel(directory, category, cutoff, items);
+        }
+        return new(items, items.Sum(i => i.Size));
+    }
+
+    /// <summary>Делит находки по дискам, чтобы каждый диск можно было чистить отдельно.</summary>
+    public static IEnumerable<(string Drive, ScanResult Scan)> ByDrive(Category category, ScanResult scan) =>
+        category.Mode == Mode.RecycleBin
+            ? [(DriveOf(category.Roots[0]), scan)]
+            : scan.Items.GroupBy(i => DriveOf(i.Path))
+                .Select(g => (g.Key, new ScanResult(g.ToList(), g.Sum(i => i.Size))));
+
+    public static string DriveOf(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!).TrimEnd('\\').ToUpperInvariant();
+
+    /// <summary>Удаляет только то, что показала проверка, и ещё раз сверяет возраст.</summary>
+    public static CleanResult Clean(Category category, ScanResult scan)
+    {
+        if (IsBlocked(category)) return CleanResult.Empty with { Skipped = 1 };
+        if (category.Mode == Mode.RecycleBin)
+        {
+            if (scan.Size == 0) return CleanResult.Empty;
+            return Shell.EmptyRecycleBin(category.Roots[0])
+                ? CleanResult.Empty with { Freed = scan.Size }
+                : CleanResult.Empty with { Skipped = 1 };
+        }
+
+        var cutoff = DateTime.UtcNow - category.MinAge;
+        long freed = 0, recycled = 0;
+        var skipped = 0;
+        foreach (var item in scan.Items)
+        {
+            try
+            {
+                if (!StillJunk(item, category, cutoff)) { skipped++; continue; }
+
+                if (category.Mode == Mode.ToRecycleBin)
+                {
+                    if (Shell.MoveToRecycleBin(item.Path)) recycled += item.Size; else skipped++;
+                    continue;
+                }
+
+                if (item.IsDirectory) DeleteDirectory(item.Path);
+                else DeleteFile(item.Path);
+                freed += item.Size;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                skipped++;
+            }
+        }
+        return new(freed, recycled, skipped);
+    }
+
+    /// <summary>
+    /// Защита от странных значений TEMP и подобных: корень диска, профиль,
+    /// системные и личные папки, а также всё, что их содержит, чистить нельзя.
+    /// </summary>
+    public static bool IsSafeRoot(string root)
+    {
+        if (!Path.IsPathFullyQualified(root)) return false;
+        var full = Normalize(root);
+        if (full == Normalize(Path.GetPathRoot(full)!)) return false;
+
+        Environment.SpecialFolder[] guarded =
+        [
+            Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.Windows,
+            Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData,
+            Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyDocuments,
+            Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyMusic,
+            Environment.SpecialFolder.MyVideos,
+        ];
+        return !guarded
+            .Select(Environment.GetFolderPath)
+            .Where(p => p.Length > 0)
+            .Any(p => Normalize(p).StartsWith(full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string Normalize(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
+
+    private static void ScanFiles(DirectoryInfo root, Category category, DateTime cutoff, List<JunkItem> items)
+    {
+        var pending = new Stack<DirectoryInfo>([root]);
+        while (pending.TryPop(out var directory))
+        {
+            try
+            {
+                foreach (var entry in directory.EnumerateFileSystemInfos("*", Shallow))
+                {
+                    if (entry is DirectoryInfo child) pending.Push(child);
+                    else if (entry is FileInfo file && Matches(file, category, cutoff))
+                        items.Add(new(file.FullName, file.Length, false));
+                }
+            }
+            catch (IOException) { } // папка исчезла во время обхода
+        }
+    }
+
+    private static void ScanTopLevel(DirectoryInfo root, Category category, DateTime cutoff, List<JunkItem> items)
+    {
+        try
+        {
+            foreach (var entry in root.EnumerateFileSystemInfos("*", Shallow))
+            {
+                if (entry is FileInfo file)
+                {
+                    if (Matches(file, category, cutoff)) items.Add(new(file.FullName, file.Length, false));
+                }
+                else if (category.Mode == Mode.Entries && MeasureIfOld((DirectoryInfo)entry, cutoff) is { } size)
+                {
+                    items.Add(new(entry.FullName, size, true));
+                }
+            }
+        }
+        catch (IOException) { }
+    }
+
+    private static bool Matches(FileInfo file, Category category, DateTime cutoff)
+    {
+        try
+        {
+            return file.Exists && Newest(file) <= cutoff
+                && (category.Extensions is null
+                    || category.Extensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Размер папки или null, если внутри есть свежее либо недоступное.</summary>
+    private static long? MeasureIfOld(DirectoryInfo root, DateTime cutoff)
+    {
+        try
+        {
+            if (Newest(root) > cutoff) return null;
+            long size = 0;
+            var pending = new Stack<DirectoryInfo>([root]);
+            while (pending.TryPop(out var directory))
+            {
+                foreach (var entry in directory.EnumerateFileSystemInfos("*", Strict))
+                {
+                    if (Newest(entry) > cutoff) return null;
+                    if (IsLink(entry)) continue;
+                    if (entry is DirectoryInfo child) pending.Push(child);
+                    else size += ((FileInfo)entry).Length;
+                }
+            }
+            return size;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // У распакованных файлов дата изменения бывает старой, поэтому смотрим и на создание.
+    private static DateTime Newest(FileSystemInfo entry) =>
+        entry.CreationTimeUtc > entry.LastWriteTimeUtc ? entry.CreationTimeUtc : entry.LastWriteTimeUtc;
+
+    private static bool IsLink(FileSystemInfo entry) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint);
+
+    private static bool StillJunk(JunkItem item, Category category, DateTime cutoff)
+    {
+        var root = category.Roots.First(r => item.Path.StartsWith(Normalize(r), StringComparison.OrdinalIgnoreCase));
+        var stop = Normalize(root);
+        // shortcut: между проверкой ссылок и удалением есть крошечное окно;
+        // закрыть его можно только удалением через дескрипторы (NtCreateFile).
+        for (var parent = Path.GetDirectoryName(item.Path);
+             parent is not null && Normalize(parent).Length >= stop.Length;
+             parent = Path.GetDirectoryName(parent))
+        {
+            if (File.GetAttributes(parent).HasFlag(FileAttributes.ReparsePoint)) return false;
+        }
+
+        if (item.IsDirectory)
+        {
+            var directory = new DirectoryInfo(item.Path);
+            return directory.Exists && !IsLink(directory) && MeasureIfOld(directory, cutoff) is not null;
+        }
+        var file = new FileInfo(item.Path);
+        return file.Exists && !IsLink(file) && Matches(file, category, cutoff);
+    }
+
+    private static void DeleteFile(string path)
+    {
+        var attributes = File.GetAttributes(path);
+        if (attributes.HasFlag(FileAttributes.ReadOnly))
+            File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+        File.Delete(path);
+    }
+
+    private static void DeleteDirectory(string path)
+    {
+        // Windows не даёт переименовать папку, пока в ней открыт хотя бы один файл.
+        // Так папка работающей программы остаётся целой, а не удаляется наполовину.
+        var doomed = path + ".cleanup";
+        Directory.Move(path, doomed);
+
+        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(doomed)]);
+        while (pending.TryPop(out var directory))
+        {
+            foreach (var entry in directory.GetFileSystemInfos("*", Strict))
+            {
+                if (IsLink(entry))
+                {
+                    entry.Delete(); // удаляется сама ссылка, её цель остаётся
+                    continue;
+                }
+                if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+                    entry.Attributes &= ~FileAttributes.ReadOnly;
+                if (entry is DirectoryInfo child) pending.Push(child);
+            }
+        }
+        Directory.Delete(doomed, recursive: true);
+    }
+}
