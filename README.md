@@ -2,6 +2,10 @@
 
 A program for Windows 10 and 11 that finds junk files on your computer and removes the ones you select.
 
+## Download
+
+Get `SystemCleanup.exe` from the [latest release](https://github.com/1letr1/system-cleanup/releases/latest) and run it. Nothing needs to be installed. The file is not signed, so Windows may show a warning on the first start.
+
 ## What it finds
 
 | Category | Selected by default | Condition |
