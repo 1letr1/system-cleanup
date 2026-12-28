@@ -28,7 +28,7 @@ public partial class App : Application
             return;
         }
 
-        // Даём системе спокойно загрузиться.
+        // Let the system finish starting up first.
         await Task.Delay(TimeSpan.FromSeconds(30));
         if (_window is null) await RunInBackground();
     }
@@ -52,14 +52,14 @@ public partial class App : Application
                     _showSignal.Set();
                     return false;
                 }
-                // Прежняя копия закрывается после перезапуска с правами администратора.
+                // The previous copy is closing after a restart as administrator.
                 _showSignal.Dispose();
                 Thread.Sleep(100);
             }
         }
         catch (UnauthorizedAccessException)
         {
-            return false; // уже запущена копия с правами администратора
+            return false; // a copy with administrator rights is already running
         }
 
         ThreadPool.RegisterWaitForSingleObject(

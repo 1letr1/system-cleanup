@@ -34,7 +34,7 @@ internal static class Autostart
         }
     }
 
-    /// <summary>Если программу перенесли в другую папку, автозапуск должен указывать на новое место.</summary>
+    /// <summary>If the program was moved to another folder, autostart must point to the new place.</summary>
     public static void RefreshPath()
     {
         if (Enabled) Enabled = true;

@@ -4,7 +4,7 @@ using System.Text;
 
 namespace SystemCleanup;
 
-/// <summary>Читает исходные имена файлов в корзине. Нужны только для подсказок.</summary>
+/// <summary>Reads the original names of files in the Recycle Bin. Used only for tooltips.</summary>
 public static class RecycleBin
 {
     public static IReadOnlyList<JunkItem> List(string drive)
@@ -28,11 +28,11 @@ public static class RecycleBin
         return items;
     }
 
-    /// <summary>Формат: версия, размер, дата удаления по 8 байт, затем исходный путь в UTF-16.</summary>
+    /// <summary>Format: version, size and deletion date, 8 bytes each, then the original path in UTF-16.</summary>
     public static JunkItem? Parse(byte[] data)
     {
         if (data.Length < 28) return null;
-        // С Windows 10 (версия 2) перед путём записана его длина.
+        // Since Windows 10 (version 2) the path is preceded by its length.
         var start = BitConverter.ToInt64(data, 0) == 2 ? 28 : 24;
         var path = Encoding.Unicode.GetString(data, start, (data.Length - start) / 2 * 2).Split('\0')[0];
         return path.Length == 0 ? null : new(path, BitConverter.ToInt64(data, 8), false);

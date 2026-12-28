@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace SystemCleanup;
 
-/// <summary>Вызовы Windows, для которых в .NET нет готовых методов.</summary>
+/// <summary>Windows calls that have no ready-made .NET method.</summary>
 internal static class Shell
 {
     public static long RecycleBinSize(string drive)
@@ -19,7 +19,7 @@ internal static class Shell
 
     public static bool MoveToRecycleBin(string path)
     {
-        // WantNukeWarning: если файл не помещается в корзину, Windows спросит, а не сотрёт молча.
+        // WantNukeWarning: if a file does not fit in the bin, Windows asks instead of erasing it silently.
         const ushort silent = 0x4, noConfirmation = 0x10, allowUndo = 0x40, noErrorUi = 0x400, wantNukeWarning = 0x4000;
         var operation = new FileOperation
         {

@@ -1,55 +1,55 @@
-# Очистка системы
+# System Cleanup
 
-Программа для Windows 10 и 11, которая находит мусор на компьютере и убирает то, что вы отметили.
+A program for Windows 10 and 11 that finds junk files on your computer and removes the ones you select.
 
-## Что находит
+## What it finds
 
-| Категория | Отмечена сразу | Условие |
+| Category | Selected by default | Condition |
 | --- | --- | --- |
-| Временные файлы программ | да | не менялись 3 дня |
-| Кэш Chrome, Edge, Firefox, Opera, Brave, Яндекс Браузера | да | браузер закрыт |
-| Отчёты о сбоях | да | старше 1 дня |
-| Корзина | нет | |
-| Кэш видеокарты и шейдеры Steam | нет | |
-| Кэш pip, npm и NuGet | нет | старше 1 дня |
-| Установщики exe и msi в загрузках | нет | старше 90 дней, уходят в корзину |
-| Временные файлы Windows | нет | не менялись 3 дня, нужны права администратора |
-| Загрузки обновлений Windows | нет | старше 30 дней, нужны права администратора |
+| Temporary app files | yes | unchanged for 3 days |
+| Cache of Chrome, Edge, Firefox, Opera, Brave and Yandex Browser | yes | the browser is closed |
+| Crash reports | yes | older than 1 day |
+| Recycle Bin | no | |
+| Graphics cache and Steam shaders | no | |
+| pip, npm and NuGet cache | no | older than 1 day |
+| exe and msi installers in Downloads | no | older than 90 days, moved to the Recycle Bin |
+| Temporary Windows files | no | unchanged for 3 days, needs administrator rights |
+| Windows update downloads | no | older than 30 days, needs administrator rights |
 
-Всё, кроме установщиков, удаляется сразу, мимо корзины.
+Everything except installers is deleted right away and does not go to the Recycle Bin.
 
-Кольцевая диаграмма показывает, чем занят каждый диск. Наведите на сегмент или строку, чтобы увидеть диск и самые большие файлы. Фильтр сверху оставляет один диск, и кнопка чистит только его.
+A ring chart for each drive shows what its junk consists of. Point at a segment or a row to see the drive and the largest files. The filter at the top narrows everything down to one drive, and the button then cleans only that drive.
 
-## Чего не делает
+## What it does not do
 
-- Не трогает пароли, историю, cookies, реестр и личные документы
-- Не переходит по ссылкам на другие папки
-- Не удаляет папку во временных файлах, если в ней есть свежий или открытый файл
-- Ничего не отправляет в интернет
+- Does not touch passwords, history, cookies or personal documents, and does not clean the registry
+- Does not follow links to other folders
+- Does not delete a temporary folder that contains a recent or open file
+- Does not send anything over the internet
 
-## Автозапуск
+## Autostart
 
-Отметьте «Проверять при включении компьютера». Через полминуты после входа в систему программа проверит безопасные категории. Если накопилось больше 500 МБ, он покажет уведомление, если меньше, закроется.
+Tick "Check when the computer starts". Half a minute after you sign in, the program checks the categories that are selected by default. If more than 500 MB has piled up, it shows a notification. Otherwise it closes.
 
-С галочкой «Сразу убирать» он сам удалит кэш закрытых браузеров, старые временные файлы и отчёты о сбоях. Корзину, загрузки и остальные категории автоматически не чистит.
+With "Clean browser cache, temporary files and reports right away" ticked, it also deletes the cache of closed browsers, old temporary files and crash reports on its own. It never cleans the Recycle Bin, Downloads or the other categories automatically.
 
-## Языки
+## Languages
 
-Интерфейс открывается на языке Windows: русский, английский, украинский, немецкий, французский, испанский, португальский, итальянский, польский, турецкий, китайский, японский. Для остальных языков включается английский. Выбрать язык вручную можно при запуске: `SystemCleanup.exe --lang=de`.
+The interface follows the Windows language: English, Russian, Ukrainian, German, French, Spanish, Portuguese, Italian, Polish, Turkish, Chinese and Japanese. Any other language falls back to English. To choose a language yourself, start the program with `SystemCleanup.exe --lang=de`.
 
-Переводы лежат в `src/Languages`, исправления приветствуются.
+Translations are in `src/Languages`. Corrections are welcome.
 
-## Сборка
+## Building
 
-Нужен [.NET SDK 9](https://dotnet.microsoft.com/download/dotnet/9.0).
+You need the [.NET SDK 9](https://dotnet.microsoft.com/download/dotnet/9.0).
 
 ```powershell
 dotnet publish src -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
 ```
 
-Готовая программа появится в `publish\SystemCleanup.exe`, устанавливать .NET для неё не нужно.
+The finished program is `publish\SystemCleanup.exe`. It runs without installing .NET.
 
-Тесты:
+Tests:
 
 ```powershell
 dotnet test tests

@@ -89,7 +89,7 @@ public sealed class CleanerTests : IDisposable
         Junction(Path.Combine(_root, "direct"), Path.Combine(_base, "outside"));
         Junction(Path.Combine(_root, @"folder\nested"), Path.Combine(_base, "outside"));
 
-        // Возраст 0, чтобы папка со ссылкой внутри точно попала под удаление.
+        // Age 0, so that the folder with a link inside is sure to be deleted.
         var category = Make(mode, days: 0);
         Cleaner.Clean(category, Cleaner.Scan(category));
 
@@ -205,7 +205,7 @@ public sealed class CleanerTests : IDisposable
     [InlineData(2)]
     public void Reads_original_names_from_the_recycle_bin(long version)
     {
-        const string path = @"D:\Фото\отпуск.zip";
+        const string path = @"D:\Füße\café.zip";
         var name = System.Text.Encoding.Unicode.GetBytes(path + "\0");
         byte[] data = [.. BitConverter.GetBytes(version), .. BitConverter.GetBytes(5000L), .. new byte[8],
             .. version == 2 ? BitConverter.GetBytes(path.Length + 1) : [], .. name];

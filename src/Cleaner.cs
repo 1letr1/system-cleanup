@@ -5,21 +5,21 @@ namespace SystemCleanup;
 
 public enum Mode
 {
-    /// <summary>Каждый файл внутри папки удаляется отдельно, сами папки остаются.</summary>
+    /// <summary>Every file inside the folder is deleted separately, the folders themselves stay.</summary>
     Files,
-    /// <summary>Папка верхнего уровня удаляется целиком или не трогается вовсе.</summary>
+    /// <summary>A top-level folder is deleted as a whole or not touched at all.</summary>
     Entries,
-    /// <summary>Файлы верхнего уровня уходят в корзину.</summary>
+    /// <summary>Top-level files are moved to the Recycle Bin.</summary>
     ToRecycleBin,
     RecycleBin,
 }
 
 public sealed record Category(string Id, string Name, string Description, Mode Mode, string[] Roots)
 {
-    /// <summary>Отмечена по умолчанию и доступна автоматической уборке.</summary>
+    /// <summary>Selected by default and available to automatic cleaning.</summary>
     public bool Safe { get; init; }
     public bool NeedsAdmin { get; init; }
-    /// <summary>Пока этот процесс запущен, категорию не трогаем.</summary>
+    /// <summary>The category is left alone while this process is running.</summary>
     public string? Process { get; init; }
     public TimeSpan MinAge { get; init; }
     public string[]? Extensions { get; init; }
@@ -38,7 +38,7 @@ public sealed record CleanResult(long Freed, long Recycled, int Skipped)
 
 public static class Cleaner
 {
-    // Ссылки и точки соединения не обходим: за ними могут лежать чужие файлы.
+    // Links and junctions are not followed: they may lead to unrelated files.
     private static readonly EnumerationOptions Shallow = new()
     {
         IgnoreInaccessible = true,
@@ -79,7 +79,7 @@ public static class Cleaner
         return new(items, items.Sum(i => i.Size));
     }
 
-    /// <summary>Делит находки по дискам, чтобы каждый диск можно было чистить отдельно.</summary>
+    /// <summary>Splits the findings by drive so that each drive can be cleaned separately.</summary>
     public static IEnumerable<(string Drive, ScanResult Scan)> ByDrive(Category category, ScanResult scan) =>
         category.Mode == Mode.RecycleBin
             ? [(DriveOf(category.Roots[0]), scan)]
@@ -89,7 +89,7 @@ public static class Cleaner
     public static string DriveOf(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!).TrimEnd('\\').ToUpperInvariant();
 
-    /// <summary>Удаляет только то, что показала проверка, и ещё раз сверяет возраст.</summary>
+    /// <summary>Deletes only what the scan found, and checks the age once more.</summary>
     public static CleanResult Clean(Category category, ScanResult scan)
     {
         if (IsBlocked(category)) return CleanResult.Empty with { Skipped = 1 };
@@ -129,8 +129,8 @@ public static class Cleaner
     }
 
     /// <summary>
-    /// Защита от странных значений TEMP и подобных: корень диска, профиль,
-    /// системные и личные папки, а также всё, что их содержит, чистить нельзя.
+    /// Guards against odd values of TEMP and the like: the drive root, the profile,
+    /// system and personal folders, and anything that contains them must never be cleaned.
     /// </summary>
     public static bool IsSafeRoot(string root)
     {
@@ -171,7 +171,7 @@ public static class Cleaner
                         items.Add(new(file.FullName, file.Length, false));
                 }
             }
-            catch (IOException) { } // папка исчезла во время обхода
+            catch (IOException) { } // the folder disappeared during the scan
         }
     }
 
@@ -205,7 +205,7 @@ public static class Cleaner
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    /// <summary>Размер папки или null, если внутри есть свежее либо недоступное.</summary>
+    /// <summary>Folder size, or null if anything inside is recent or inaccessible.</summary>
     private static long? MeasureIfOld(DirectoryInfo root, DateTime cutoff)
     {
         try
@@ -228,7 +228,7 @@ public static class Cleaner
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    // У распакованных файлов дата изменения бывает старой, поэтому смотрим и на создание.
+    // Extracted files can have an old modification date, so the creation date counts too.
     private static DateTime Newest(FileSystemInfo entry) =>
         entry.CreationTimeUtc > entry.LastWriteTimeUtc ? entry.CreationTimeUtc : entry.LastWriteTimeUtc;
 
@@ -238,8 +238,8 @@ public static class Cleaner
     {
         var root = category.Roots.First(r => item.Path.StartsWith(Normalize(r), StringComparison.OrdinalIgnoreCase));
         var stop = Normalize(root);
-        // shortcut: между проверкой ссылок и удалением есть крошечное окно;
-        // закрыть его можно только удалением через дескрипторы (NtCreateFile).
+        // shortcut: there is a tiny window between the link check and the deletion;
+        // only deleting through handles (NtCreateFile) would close it.
         for (var parent = Path.GetDirectoryName(item.Path);
              parent is not null && Normalize(parent).Length >= stop.Length;
              parent = Path.GetDirectoryName(parent))
@@ -266,8 +266,8 @@ public static class Cleaner
 
     private static void DeleteDirectory(string path)
     {
-        // Windows не даёт переименовать папку, пока в ней открыт хотя бы один файл.
-        // Так папка работающей программы остаётся целой, а не удаляется наполовину.
+        // Windows refuses to rename a folder while any file inside it is open.
+        // This keeps the folder of a running program whole instead of half deleted.
         var doomed = path + ".cleanup";
         Directory.Move(path, doomed);
 
@@ -278,7 +278,7 @@ public static class Cleaner
             {
                 if (IsLink(entry))
                 {
-                    entry.Delete(); // удаляется сама ссылка, её цель остаётся
+                    entry.Delete(); // removes the link itself, its target stays
                     continue;
                 }
                 if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))

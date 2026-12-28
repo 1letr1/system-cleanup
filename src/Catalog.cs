@@ -74,7 +74,7 @@ public static class Catalog
         foreach (var browser in chromium)
         {
             var data = Path.Combine(local, browser.Data);
-            // Opera в старых версиях хранит кэш прямо в папке данных, без профилей.
+            // Older versions of Opera keep the cache directly in the data folder, without profiles.
             var roots = Subfolders(data, "Default").Concat(Subfolders(data, "Profile *")).Append(data)
                 .SelectMany(p => new[] { "Cache", "Code Cache", "GPUCache" }.Select(c => Path.Combine(p, c)))
                 .Where(Directory.Exists).ToArray();

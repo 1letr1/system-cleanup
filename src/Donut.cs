@@ -5,11 +5,11 @@ using System.Windows.Shapes;
 
 namespace SystemCleanup;
 
-/// <summary>Кольцо с долями категорий на одном диске. Подсказка сегмента показывает его файлы.</summary>
+/// <summary>A ring with the share of each category on one drive. A segment's tooltip lists its files.</summary>
 public sealed class Donut : Canvas
 {
     private const double Thickness = 18, HoverThickness = 24, Gap = 2;
-    /// <summary>Мелкие доли рисуем не тоньше этого, иначе в них не попасть мышью.</summary>
+    /// <summary>Small shares are never drawn thinner than this, or the mouse could not hit them.</summary>
     private const double MinSweep = 6;
 
     public static readonly DependencyProperty RowsProperty = DependencyProperty.Register(

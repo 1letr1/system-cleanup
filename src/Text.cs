@@ -4,7 +4,7 @@ using System.Windows.Markup;
 
 namespace SystemCleanup;
 
-/// <summary>Тексты интерфейса на языке Windows. Если перевода нет, берётся английский.</summary>
+/// <summary>Interface texts in the Windows language. English is used when there is no translation.</summary>
 [MarkupExtensionReturnType(typeof(object))]
 public sealed class Text(string key) : MarkupExtension
 {

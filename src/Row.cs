@@ -6,12 +6,12 @@ namespace SystemCleanup;
 
 public sealed record FileLine(string Path, string Size);
 
-/// <summary>Одна категория на одном диске.</summary>
+/// <summary>One category on one drive.</summary>
 public sealed class Row(Category category, string drive, ScanResult scan, bool blocked) : INotifyPropertyChanged
 {
     private const int FilesInTooltip = 6, PathLength = 60;
 
-    // Цвет закреплён за категорией, чтобы не менялся от фильтра и порядка строк.
+    // The color belongs to the category, so filtering and sorting never change it.
     private static readonly Dictionary<string, (Brush Full, Brush Faded)> Colors = new()
     {
         ["bin"] = Pair(0x33, 0x8C, 0xED), ["temp"] = Pair(0xE7, 0x66, 0x24), ["browser"] = Pair(0x00, 0xA8, 0x88),

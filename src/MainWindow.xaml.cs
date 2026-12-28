@@ -13,7 +13,7 @@ public partial class MainWindow : Window
 {
     private List<Row> _rows = [];
     private CleanResult? _cleaned;
-    private string? _drive; // null: все диски
+    private string? _drive; // null: all drives
 
     public MainWindow()
     {
@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         AutostartBox.IsChecked = Autostart.Enabled;
         AutoCleanBox.IsChecked = Settings.AutoClean;
         AutoCleanBox.IsEnabled = Autostart.Enabled;
-        // Checked и Unchecked, а не Click: экранный диктор переключает галочку без события Click.
+        // Checked and Unchecked, not Click: screen readers toggle the box without a Click event.
         AutostartBox.Checked += AutostartChanged;
         AutostartBox.Unchecked += AutostartChanged;
         AutoCleanBox.Checked += AutoCleanChanged;
@@ -123,7 +123,7 @@ public partial class MainWindow : Window
 
     private async void Clean(object sender, RoutedEventArgs e)
     {
-        // Корзины идут первыми, иначе перемещённые в них установщики сотрутся тем же заходом.
+        // Bins go first, otherwise installers moved there would be erased in the same run.
         var chosen = Visible().Where(r => r.Selected).OrderBy(r => r.Category.Mode != Mode.RecycleBin).ToList();
         var binSize = chosen.Where(r => r.Category.Mode == Mode.RecycleBin).Sum(r => r.Scan.Size);
         if (binSize > 0 && MessageBox.Show(this,
@@ -161,6 +161,6 @@ public partial class MainWindow : Window
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--restart --lang={Text.Language}") { UseShellExecute = true, Verb = "runas" });
             Application.Current.Shutdown();
         }
-        catch (Win32Exception) { } // пользователь отказался в окне UAC
+        catch (Win32Exception) { } // the user declined the UAC prompt
     }
 }
